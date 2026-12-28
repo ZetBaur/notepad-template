@@ -1,2 +1,5 @@
 node_modules
 eval/out
+eval/out-scenario
+eval/out-behavioral
+eval/out-long

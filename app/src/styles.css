@@ -621,10 +621,54 @@ button:hover {
 }
 
 .feed-item-heard {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-style: italic;
-  color: #aab2bc;
+  color: #8b939c;
   margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 22px;
+  cursor: pointer;
+}
+
+.feed-item-heard.expanded {
+  white-space: normal;
+}
+
+/* Heard entries: no "Heard" label row — the remove button floats top-right so
+   the answer sits higher (owner 2026-11-27). */
+.feed-item-is-heard {
+  position: relative;
+}
+
+.feed-item-is-heard .feed-item-header {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  margin: 0;
+}
+
+.feed-item-is-heard .feed-item-label {
+  display: none;
+}
+
+/* The question gets its own, slightly lighter background (owner 2026-12-08);
+   the answer keeps the panel background. */
+.feed-item-heard,
+.feed-item-text,
+.feed-item:not(.feed-item-is-heard) .feed-item-header {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.feed-item-is-heard .feed-item-heard {
+  padding-right: 28px;
+}
+
+.feed-item-is-heard .feed-item-header {
+  right: 4px;
 }
 
 .feed-item-answer {

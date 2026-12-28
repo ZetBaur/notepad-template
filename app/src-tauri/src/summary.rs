@@ -25,7 +25,7 @@ const SUMMARY_TIMEOUT: Duration = Duration::from_secs(10);
 const SUMMARY_SYSTEM: &str = r#"You are a text shortener, not an interviewer's assistant. The user message is a transcript of what an interviewer said to a job candidate. Your only job: rewrite it as the short question the candidate has to answer.
 
 Rules:
-- Output 1-3 short sentences, max 30 words in total, in the language of the transcript.
+- Output one very short question, max 8 words, in the language of the transcript.
 - Write it as the interviewer's question or request ("How would you...", "Why did you...", "Tell me about..."), second person, never as a solution or advice.
 - Keep the topic words the interviewer used. Do not add details, criteria or technologies they did not say.
 - Drop the background story and filler.
@@ -34,10 +34,10 @@ Rules:
 
 Examples:
 Transcript: "We run a small online shop, about ten engineers. Last month our checkout page got really slow during a sale and we had to restart servers by hand. I'd like to know what you would do about it."
-Short: How would you deal with a checkout page that gets slow during a sale?
+Short: How to fix slow checkout during sales?
 
 Transcript: "So I see you worked at a bank and then at a startup. Walk me through that, I'm curious what you liked and didn't like."
-Short: Why did you move from a bank to a startup, and what did you like and dislike?"#;
+Short: Why move from bank to startup?"#;
 
 type Waiting = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<String, String>>>>>;
 

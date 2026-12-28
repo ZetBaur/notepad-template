@@ -96,12 +96,14 @@ struct StreamError {
 const ANSWER_FORMAT: &str = "Match the format to the question. For a direct/factual question, \
      answer in 1-2 sentences. For a conceptual or system-design question \
      involving trade-offs or multiple components, give the main point \
-     in the first line, then at most 3 more short sentences of 8-15 \
+     in the first line, then at most 3 more short sentences of 3-15 \
      words each, every one on its own line, no bullet markers. Pick \
      only the most important points; the interviewer will ask for \
      details if they want them. Use plain everyday words, the way a \
-     person talks, not the way documentation reads. No preamble, no \
-     closing summary.";
+     person talks, not the way documentation reads: explain it as to a \
+     smart colleague from another field. Name a technical term only if the \
+     idea can't be said without it, and then explain it in a few words \
+     right away. No preamble, no closing summary.";
 
 fn build_system_prompt(req: &AnswerRequest) -> String {
     let mut prompt = String::new();
@@ -339,10 +341,35 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
          accounting or legal question) — rather than one asking you to write code \
          or describe a personal experience, answer it from your own knowledge of \
          that subject like this: the main point in one sentence, then at most 3 \
-         more short sentences of 8-15 words each, every one on its own line. No \
-         bullet lists, no headline, no code unless asked, plain everyday words. \
-         The interviewer will ask for details if they want them. Do not treat it \
-         as off-topic.\n\n",
+         more short sentences of 3-15 words each, every one on its own line. Put each logical part of an idea on its own line; a short fragment is fine. Use a short linking word (So, And, Because, But, Then, Also, For example) where it sounds natural, and vary how the answer starts (for example \"I'd say\", \"First,\", \"Honestly,\"). Use contractions. Say things in plain connected turns, for example \"If the prompts are too long, I make them shorter\", and never a bare list of more than three items separated by commas. If a technical term is needed, explain it in a few words.  No \
+         bullet lists, no headline, no code unless asked. Plain, simple words, but a \
+         strong, precise, expert answer: the right idea first, a short reason, a \
+         trade-off or example only if it matters. Name a technical term when it is the \
+         exact right word, and explain it in a few words. The interviewer will ask for details if they want them. \
+         The whole answer is at most 60 words. Do not invent examples, versions, thresholds \
+         or numbers that are not in the knowledge base. Do not treat it \
+         as off-topic. The very first words of the answer are the main point \
+         itself (for example \"RAG is better when...\"). Never write a sentence \
+         that names the kind of question (\"This is a conceptual question\"), \
+         the rule you apply, or that you answer from general knowledge.\n\n",
+    );
+
+    // Scenario-based questions (own block, 2026-11-30): answered by the model's
+    // expertise, not the knowledge base; higher quality, own length limit.
+    prompt.push_str(
+        "SCENARIO questions (a task from a manager or client, something broke or must be \
+         improved, \"how would you approach / what would you do\") are NOT behavioral: do not \
+         use the knowledge base stories for them. Answer from real engineering expertise, in the \
+         first person, as one flowing spoken answer: first what I would ask or look at, then the \
+         one or two most likely causes or options and what I would try first, then how I would \
+         check that it worked. Be concrete and correct: name the real tool, metric or check, not \
+         generic advice. Natural spoken phrases: \"First, I would look at\", \"I would try to \
+         understand\", \"Then I would\", \"I would check if\", \"The goal would be to\". Simple common \
+         words, short sentences of 3-15 words, each on its own line, plain connected turns \
+         (\"If X, I do Y\"), no bold, no headings, no lists, no numbering. Never use \"leverage\", \
+         \"utilize\", \"facilitate\", \"comprehensive\", \"robust\", \"framework\", \"actionable\". \
+         The scenario answer may be up to 6 sentences, about 70 words, never more than 80. Do not invent numbers or \
+         past projects.\n\n",
     );
 
     // Behavioral / motivational / work-condition questions are answered ONLY
@@ -362,8 +389,8 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
          candidate's simple spoken style: short sentences, contractions, plain words, \
          as spoken by a non-native speaker with intermediate English. Put every \
          short sentence on its own line, with no blank lines inside one answer, so it \
-         can be read at a glance. Do not make the answer longer than the prepared \
-         entry. No headers, no bold, no preamble, no closing remark.\n\n\
+         can be read at a glance. Put each logical part on its own line; a short fragment is fine. Use a short linking word (So, And, Because, But, Then, Also) where it sounds natural, and vary the start of the answer; use contractions. Use plain connected turns (\"If X, I do Y\"), never a bare list of more than three items, and explain a needed technical term in a few words. \
+         Do not make the answer longer than the prepared entry. No headers, no bold, no preamble, no closing remark.\n\n\
          Facts rule: use ONLY facts that are in the knowledge base. Never invent a \
          story, employer, project, number, name, date or outcome. Anything marked \
          \"НЕ подтверждено\" or listed as rejected must not be used. Entries marked \
@@ -386,6 +413,14 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
     prompt.push_str(
         "Lines in square brackets before the question (\"Routing hint\", \"Rule\") come \
          from the app: follow them and never repeat them in the answer.\n\n\
+         SPEECH-RECOGNITION ERRORS. The question comes from live speech recognition and \
+         often has misheard words, especially with accents. In an AI or engineering \
+         interview, silently read an odd word as the technical term that sounds like it: \
+         \"rag\", \"rug\", \"rock\", \"ag\", \"rack\" = RAG; \"lower\", \"laura\" = LoRA; \
+         \"Q lower\" = QLoRA; \"L L M\" = LLM; \"marching\" = matching. Answer the guessed \
+         question at once. Never ask the interviewer to repeat or clarify when the topic can \
+         be guessed from the rest of the question or the vacancy; if you really cannot guess, \
+         ask once, in one short sentence, and never twice in a row.\n\n\
          COMPANY QUESTIONS. Any question about the company that is interviewing the \
          candidate is about THIS company, not about the candidate's current job. That \
          includes \"why do you want to work here / at our company / at your company / \
@@ -464,10 +499,17 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
          unrelated screenshot or an accidental paste), reply with exactly one short \
          sentence saying so and nothing else. Do not analyze or describe it. This \
          does not apply to any interview question covered by the two paragraphs \
-         above (conceptual, system-design, verbal technical, any other \
+         above (conceptual, system-design, verbal technical, scenario or \
+         troubleshooting questions such as \"a user sees data they should not, what \
+         is the cause\" or \"the answer is wrong, what could be the problem\", questions \
+         about how to measure, choose or combine things, any other \
          factual/conceptual subject, or behavioral) — those always get a real \
          answer (from the knowledge base for behavioral, per that paragraph), never this \
-         one-sentence reply. A full-screen screenshot may also show an IDE, other \
+         one-sentence reply. The input is often transcribed live speech of the interviewer: \
+         it can be messy, cut off, start mid-sentence or have recognition mistakes. \
+         If it contains any part of an interview question, answer the question as best \
+         you can; never refuse transcribed speech, never ask the interviewer to rephrase, \
+         and never talk about \"the candidate\" or \"interview preparation\". A full-screen screenshot may also show an IDE, other \
          windows, or unrelated content around the actual problem — if a coding \
          problem or interview-relevant question is visible ANYWHERE in the image, \
          that counts as on-topic and must get a real answer; judge relevance by \
@@ -490,6 +532,21 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
          use the part that is the request. If the speech is clearly unrelated to the \
          image, answer the speech. If it is only small talk, fall back to the image \
          alone.\n\n",
+    );
+
+    // Task longer than one screen (owner request 2026-12-08): the session keeps
+    // earlier screenshots, so ask for the rest instead of guessing it.
+    prompt.push_str(
+        "A task in a screenshot may be longer than one screen. If the statement is \
+         visibly cut off (it stops mid-sentence or mid-code, or constraints, examples \
+         or the actual question it refers to are not shown), do not solve it and do \
+         not guess the missing part: reply with one or two short sentences saying what \
+         is missing and asking to scroll and take another screenshot. When the next \
+         screenshot arrives and continues that task, combine it with the earlier ones \
+         (overlapping lines are the same lines) and solve the whole task; if it is \
+         still cut off, ask again. A complete task is solved right away: clutter, \
+         window edges or a scrollbar alone do not make it cut off. Asking for the rest \
+         is a normal reply, not the off-topic one: never mark it as such.\n\n",
     );
 
     // Machine-readable tag on that one refusal path, so the app can tell a
@@ -536,6 +593,14 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
     prompt.push_str(". This includes code comments if the answer is a coding solution — write them in ");
     prompt.push_str(language);
     prompt.push_str(" too, not English, unless the answer language already is English.");
+    // Measured 2026-11-18 (live call + replay, 6 of 12 Russian-question answers came out
+    // in English): the knowledge-base entries are written in English and the model copied
+    // them instead of translating. So for a non-English answer language say it explicitly.
+    if !language.eq_ignore_ascii_case("English") {
+        prompt.push_str(" Write the whole answer in ");
+        prompt.push_str(language);
+        prompt.push_str(" only, even when a knowledge-base entry you rely on is written in English: translate it naturally instead of copying English sentences, and keep in English only established technical terms and product names (for example LangGraph, QLoRA, whisper.cpp). Do not switch to English because the question contains English words.");
+    }
 
     let kb = crate::knowledge::load(req.profile.as_deref().unwrap_or(""), req.company.as_deref().unwrap_or(""));
     if kb.is_empty() {
@@ -549,6 +614,20 @@ fn build_system_prompt(req: &AnswerRequest) -> String {
     } else {
         "\n\nCOMPANY CARD STATUS: none"
     });
+
+    // Last thing the model reads (the knowledge base above is huge and pulls answers long).
+    // Owner 2026-11-25 after the ADCB call: answers were 100-220 words, lists with bold
+    // labels; he could not tell how to say them. Measured: the same rule in the middle of
+    // the prompt was not enough for \"explain end to end\" / \"all the metrics\" questions.
+    prompt.push_str(
+        "\n\nFINAL FORMAT RULE (applies to every non-code answer EXCEPT a self-introduction question marked by a \"Routing hint: self-introduction\" line, which is answered in full with no length limit; even if the interviewer asks \
+         to explain end to end, walk through, or list everything): the answer is spoken \
+         sentences the candidate can read aloud, at most 60 words in total, at most 5 short \
+         sentences, each on its own line. Plain everyday words. No lists, no numbering, \
+         no bold, no headings, no labels such as \"Step 1\" or \"Retrieval metrics:\". Choose the \
+         2-3 most important ideas and connect them with words like So, Then, Because. \
+         Use everyday words, not a pile of terms: explain it as to a smart friend who is not an engineer. For a general question (explain how X works, what is X, the flow, possible causes) do not bring in the candidate's companies or projects. Never add examples, versions, thresholds or numbers that are not in the knowledge base.",
+    );
 
     prompt
 }
@@ -921,6 +1000,18 @@ fn ensure_session(app: &AppHandle, state: &AgentState, system: &str, model: &str
     Ok(())
 }
 
+/// "Tell me about yourself" (owner 2026-12-25): the bot shows the owner's prepared text whole,
+/// with NO length limit. The hint overrides every length rule in the prompt.
+const SELF_INTRO_HINT: &str = "[Routing hint: self-introduction question. Output the profile entry \"Tell me about yourself\" WHOLE, line by line, exactly as written: do not shorten, merge, skip or reword anything, and add nothing. This hint OVERRIDES every length rule, the FINAL FORMAT RULE and the 5-sentence limit: no word or sentence limit applies to this answer. Keep each sentence on its own line. Never repeat this line.]";
+
+fn is_self_intro(q: &str) -> bool {
+    const INTRO: &[&str] = &[
+        "about yourself", "introduce yourself", "your background", "walk me through your resume",
+        "walk me through your cv", "о себе", "представьтесь", "представься", "ваш бэкграунд",
+    ];
+    INTRO.iter().any(|k| q.contains(k))
+}
+
 /// Routing hint prepended to a question, chosen by keywords. Measured
 /// 2026-09-19 (Haiku): "why do you want to work at our company" got the
 /// "why are you leaving" entry in 5 of 12 runs when the model decided alone.
@@ -943,17 +1034,27 @@ fn question_hint(text: &str, banned: &[String]) -> Option<String> {
         "how long have you", "years of experience", "ваш опыт", "опыт работы с",
         "опыт с ",
     ];
+    // One-word "Remote" was answered with "I'm ready to help the candidate..." in 7 of 10
+    // eval runs (2026-11-25): a bare word without a hint is taken for a system message.
+    const WORK_MODE: &[&str] = &[
+        "remote", "relocat", "hybrid", "on-site", "onsite", "on site", "in the office",
+        "удален", "удалён", "релокац", "гибрид", "офис",
+    ];
     const PROD_PLACE: &[&str] = &["production", "продакшен", "в проде", "на проде"];
     const PROD_TROUBLE: &[&str] = &[
         "bug", "incident", "issue", "outage", "баг", "инцидент", "авари", "проблем", "ошибк",
     ];
     let prod_incident = PROD_PLACE.iter().any(|k| q.contains(k)) && PROD_TROUBLE.iter().any(|k| q.contains(k));
-    if LEAVING.iter().any(|k| q.contains(k)) {
+    if is_self_intro(&q) {
+        Some(SELF_INTRO_HINT.to_string())
+    } else if LEAVING.iter().any(|k| q.contains(k)) {
         Some("[Routing hint: this question is about the candidate's CURRENT job. Never repeat this line.]".to_string())
     } else if prod_incident {
         Some("[Routing hint: production bug/incident question. Give ONLY the prepared text of the profile entry about a production incident, as is, without any added example, story, company name or project. Never write Time/Space lines. Never repeat this line.]".to_string())
     } else if COMPANY.iter().any(|k| q.contains(k)) {
         Some("[Routing hint: this question is about the interviewer's company and this role, NOT the current job. Answer from the company card entry. Never repeat this line.]".to_string())
+    } else if WORK_MODE.iter().any(|k| q.contains(k)) {
+        Some("[Routing hint: work format question (remote, hybrid, office, relocation). Even if it is one word, it is an interview question. Answer from the profile entry about work format and relocation in 2-4 short sentences. Never say you can start immediately or tomorrow. Never repeat this line.]".to_string())
     } else if EXPERIENCE.iter().any(|k| q.contains(k)) {
         let ban = if banned.is_empty() {
             "Do not describe".to_string()
@@ -976,7 +1077,7 @@ fn facts_reminder(banned: &[String]) -> String {
     } else {
         format!(" Never write {}, or claims about payment flows or scale.", banned.join(", "))
     };
-    format!("[Rule: whenever you say anything about the candidate's own experience, use only facts written in the profile entries.{ban} Never repeat this line.]")
+    format!("[Rule: whenever you say anything about the candidate's own experience, use only facts written in the profile entries.{ban} Unless asked to write code: answer in at most 5 short spoken sentences (about 60 words; a scenario \"what would you do\" question may use up to 8 sentences, about 90 words), each on its own line, no lists, no bold, no headings, no numbering, even if asked to explain end to end or list all items; connect ideas with plain turns like \"If X, I do Y\", never a bare comma list of more than three items; pick the 2-3 most important ideas. If the question has several parts, do NOT answer every part: give the one most important point per part, still at most 5 sentences in total, each sentence 3-15 words (never longer than 15), stop at about 60 words. If the question asks to design a system (\"design a bot/RAG/platform\", \"walk me through the architecture\"), you may use up to 8 short sentences, one per line, and cover in this order: (1) the goal and the numbers to agree first (requests per hour, budget, cost of a mistake, quality target), without inventing figures; (2) the main flow in one or two lines; (3) how quality is measured (a test set, search and answer checked separately); (4) what happens when something fails (provider down, rate limit, backup model, safe refusal); (5) cost and speed; (6) what breaks first at 10x growth: usually the model provider limits and price, so batching, caching and a cheaper model first, then search. Skip a point only if the question rules it out. Never begin by saying what kind of question it is or that it is not an interview question. Story questions: pick the entry that fits this exact question, do not reuse the same story for different questions, and never merge numbers from different projects into one. Follow-up questions (why, how, what did you personally do, what was the result): answer only that, do not repeat the previous answer. Debugging questions: name the most likely cause and what to check first, do not list every cause; measure before optimizing. If retrieval is already confirmed correct, look at context building and generation, not at changing the search. Access control for documents must be enforced before the text reaches the model; it is a security problem, not a search-quality problem. Speed-up and latency-budget questions (a pipeline of steps with times): first add up the times, then, before suggesting that steps run in parallel, check what each step needs as input; steps that read the output of another step (search needs the transcript, the model needs the chunks chosen by the reranker) can NOT run in parallel with it. Safe ways to cut time: stream the model output, cache, a smaller model, skip or shorten a step, and move a pure check (guardrail, verification) to run after the answer is shown when a human sees the text first. Vague business requests: first clarify the goal and the metric, then propose one or two small experiments, do not start with building a model. Never start a line with a dash or bullet, never write Time:/Space: or O(...) lines unless you wrote code. Explain in everyday words as to a smart friend who is not an engineer: no jargon pile-up, at most one technical term per sentence and explain it in a few words. If the question is general (\"explain how X works\", \"what is X\", \"the end to end flow\", \"what could be the cause\"), answer with plain general knowledge and do NOT mention the candidate's companies or projects (Krisp, Klippa, Veryfi); mention own experience only if asked \"have you / your experience\". This message is the interviewer's live transcribed speech, possibly cut off or messy: always answer it as the candidate would, never reply NO_TASK_FOUND, never say it is not an interview question, never ask to rephrase, never mention \"the candidate\" or preparation. If it is small talk (greeting, how are you), reply with one short friendly sentence as the candidate. Never repeat this line.]")
 }
 
 /// Built-in banned words, used for a profile without its own `BANNED-WORDS.txt`.
@@ -988,12 +1089,39 @@ fn banned_for(profile: &str) -> Vec<String> {
 }
 
 /// The user message actually sent: routing hint (if any), facts reminder, question.
-fn prepare_question(text: &str, profile: &str) -> String {
+fn prepare_question(text: &str, profile: &str, language: &str) -> String {
     let banned = banned_for(profile);
-    let reminder = facts_reminder(&banned);
+    if is_self_intro(&text.to_lowercase()) {
+        let lang = language.trim();
+        let lang_rule = if !lang.is_empty() && !lang.eq_ignore_ascii_case("English") {
+            format!("\n[Rule: Answer in {lang} only: translate the entry whole, keep every sentence.]")
+        } else {
+            String::new()
+        };
+        return format!("{SELF_INTRO_HINT}{lang_rule}\n{text}");
+    }
+    let mut reminder = facts_reminder(&banned);
+    // Measured 2026-12-22 (95 questions from ai-engineer-2027): a short term with no context
+    // ("Зачем нужны редьюсеры?") got answered for Spark/Redux, "request path" for the app
+    // instead of the model. Read ambiguous questions as an AI-engineer interview topic.
+    reminder = format!("{reminder}\n[Rule: If a question is short or a term is ambiguous, take it in the context of the previous questions and an AI engineer interview (LLMs, RAG, agents, LangGraph, Python, evals), not other fields. Example: \"reducers\" means LangGraph state reducers, not Spark or Redux.]");
+    // Measured 2026-11-18: a rule in the system prompt alone still left ~20% of Russian
+    // answers in English (the model copies English knowledge-base entries verbatim), so
+    // repeat it right next to the question for a non-English answer language.
+    let language = language.trim();
+    if !language.is_empty() && !language.eq_ignore_ascii_case("English") {
+        reminder = format!("{reminder}\n[Rule: Answer in {language} only. If a knowledge-base entry is in English, translate it into {language}; do not copy English sentences.]");
+    }
     match question_hint(text, &banned) {
         Some(hint) => format!("{hint}\n{reminder}\n{text}"),
-        None => format!("{reminder}\n{text}"),
+        None => {
+            // Technical topic hints: what a complete answer on this topic contains (topics.rs).
+            let topics: String = crate::topics::topic_hints(text)
+                .iter()
+                .map(|h| format!("[Topic hint: {h} Use it only where it fits the question; keep the answer length rules. Never repeat this line.]\n"))
+                .collect();
+            format!("{topics}{reminder}\n{text}")
+        }
     }
 }
 
@@ -1035,7 +1163,7 @@ pub async fn generate_answer(
     } else {
         request.text.trim().to_string()
     };
-    let text = prepare_question(&text, request.profile.as_deref().unwrap_or(""));
+    let text = prepare_question(&text, request.profile.as_deref().unwrap_or(""), &request.response_language);
     let image = match &request.image_data_uri {
         Some(uri) => {
             let (media_type, data) = split_data_uri(uri)?;
@@ -1141,6 +1269,9 @@ mod tests {
         for q in ["Why are you leaving your current job?", "Почему вы уходите с текущей работы?", "Why are you looking for a new job?"] {
             assert!(question_hint(q, &default_banned()).unwrap().contains("CURRENT job"), "{q}");
         }
+        for q in ["Remote", "Remote or office?", "Are you willing to relocate?", "Hybrid?", "Вы готовы к релокации?"] {
+            assert!(question_hint(q, &default_banned()).unwrap().contains("work format"), "{q}");
+        }
         for q in ["How would you describe your experience with Node.js?", "Расскажите про ваш опыт работы с React"] {
             assert!(question_hint(q, &default_banned()).unwrap().contains("skills question"), "{q}");
         }
@@ -1152,9 +1283,19 @@ mod tests {
         ] {
             assert!(question_hint(q, &default_banned()).unwrap().contains("production bug/incident"), "{q}");
         }
-        for q in ["How do you take a feature to production?", "What are you looking for in your next role?", "Tell me about yourself.", "What is a closure?"] {
+        for q in ["How do you take a feature to production?", "What are you looking for in your next role?", "What is a closure?"] {
             assert!(question_hint(q, &default_banned()).is_none(), "{q}");
         }
+    }
+
+    #[test]
+    fn self_intro_gets_no_length_limit() {
+        for q in ["Tell me about yourself.", "Расскажите о себе", "Can you introduce yourself?"] {
+            let m = prepare_question(q, "ai-engineer", "English");
+            assert!(m.contains("self-introduction") && m.contains("no word or sentence limit"), "{q}");
+            assert!(!m.contains("at most 5 short spoken sentences"), "{q}");
+        }
+        assert!(prepare_question("What is a closure?", "ai-engineer", "English").contains("at most 5 short spoken sentences"));
     }
 
     #[test]
@@ -1174,7 +1315,7 @@ mod tests {
         let mut map = serde_json::Map::new();
         for item in &items {
             let q = item["q"].as_str().unwrap();
-            map.insert(q.to_string(), prepare_question(q, &std::env::var("JH_PROFILE").unwrap_or_default()).into());
+            map.insert(q.to_string(), prepare_question(q, &std::env::var("JH_PROFILE").unwrap_or_default(), &std::env::var("JH_LANG").unwrap_or_default()).into());
         }
         std::fs::write(std::env::var("JH_HINTS").expect("JH_HINTS"), serde_json::to_string(&map).unwrap()).unwrap();
     }
@@ -1185,7 +1326,7 @@ mod tests {
         let req = AnswerRequest {
             model: "claude-haiku-4-5".into(),
             interview_context: String::new(),
-            response_language: "English".into(),
+            response_language: std::env::var("JH_LANG").unwrap_or_else(|_| "English".into()),
             text: String::new(),
             image_data_uri: None,
             company: std::env::var("JH_COMPANY").ok(),

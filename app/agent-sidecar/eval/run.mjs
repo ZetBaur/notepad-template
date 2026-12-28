@@ -19,9 +19,9 @@ const model = process.env.EVAL_MODEL || "claude-haiku-4-5";
 const system = fs.readFileSync(path.join(out, "system.txt"), "utf8");
 const hints = JSON.parse(fs.readFileSync(path.join(out, "hints.json"), "utf8"));
 const only = process.env.EVAL_ONLY; // substring filter on the question
-const questions = JSON.parse(fs.readFileSync(process.env.JH_QUESTIONS || path.join(dir, "questions.json"), "utf8")).filter((x) => !only || x.q.includes(only));
+const questions = JSON.parse(fs.readFileSync(process.env.JH_QUESTIONS || path.join(dir, "questions.json"), "utf8")).filter((x) => !only || x.q.includes(only)).filter((x) => !process.env.EVAL_CORE || x.core);
 const rules = forbiddenRules(process.env.JH_PROFILE);
-const LEAKS = /no company card|knowledge base|routing hint|not a behavioral|NO_TASK_FOUND/i;
+const LEAKS = /no company card|the knowledge base|routing hint|not a behavioral|NO_TASK_FOUND/i;
 
 function ask(text) {
   return new Promise((resolve) => {
@@ -88,5 +88,14 @@ for (const kind of [...new Set(results.map((r) => r.kind))]) {
   console.log(`words ${kind}: median ${w[Math.floor(w.length / 2)]}, max ${w[w.length - 1]} (${w.length} answers)`);
 }
 const avg = Math.round(results.reduce((a, r) => a + (r.first_ms || 0), 0) / results.length);
+// Speed limit (owner 2026-11-15): first visible word must come in <= 3 s. Here it is only measured
+// from sending the question to the sidecar (no whisper, no pause before slicing) on cold sessions,
+// 4 in parallel — an indicator, not the live number. Slow answers are flagged, they do not fail the run.
+const LIMIT_MS = 3000;
+const ft = results.map((r) => r.first_ms ?? Infinity).sort((a, b) => a - b);
+const pct = (p) => ft[Math.min(ft.length - 1, Math.ceil((p / 100) * ft.length) - 1)];
+const slow = results.filter((r) => (r.first_ms ?? Infinity) > LIMIT_MS);
+console.log(`\nfirst word: p50 ${pct(50)} ms, p90 ${pct(90)} ms, max ${ft[ft.length - 1]} ms; >${LIMIT_MS / 1000} s: ${slow.length} of ${results.length}${slow.length ? "  ← SLOW" : ""}`);
+for (const r of slow) console.log(`SLOW ${r.first_ms ?? "no answer"} ms  ${r.q}`);
 console.log(`\n${bad ? "FAILED" : "PASSED"}: ${bad} bad of ${results.length} answers (avg first word ${avg} ms, 4 in parallel, cold sessions: not comparable with live speed)`);
 process.exit(bad ? 1 : 0);

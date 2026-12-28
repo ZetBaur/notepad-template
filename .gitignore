@@ -10,3 +10,18 @@
 node_modules
 dist
 dist-ssr
+question-bank/REVIEW-scenario-answers.md
+question-bank/REVIEW-behavioral-answers.md
+question-bank/REVIEW-long-answers.md
+
+# Актуальные профиль и резюме владельца (личные данные)
+/actual/
+/GPT-CONTEXT-ai-engineer-background.md
+/GPT-ANSWERS-interview-bank-v2-2026-11-29.md
+/audio-sample/
+/GPT-ANSWERS-interview-bank-v2-backup-before-natural.md
+/GPT-ANSWERS-interview-bank-v2-backup-before-lighten.md
+/GPT-ANSWERS-interview-bank-v2-backup-before-plain.md
+
+# Утверждённые владельцем ответы (личный опыт)
+/question-bank/APPROVED-ANSWERS.md

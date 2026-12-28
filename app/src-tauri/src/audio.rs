@@ -260,6 +260,15 @@ fn handle_status_line(app: &AppHandle, line: &str) {
 // listening" freeze until secrets.rs got this same treatment. The blocking
 // body has no `await` in it, so the move is mechanical: unchanged logic,
 // just called from off the main thread.
+/// Switches the speech-recognition language while listening (owner 2026-11-27:
+/// the interviewer sometimes switches between Russian and English). Read per
+/// segment in `transcribe_in_background`, so it applies from the next phrase.
+#[tauri::command]
+pub fn set_stt_language(app: AppHandle, language: String) {
+    let state = app.state::<AudioState>();
+    *state.language.lock().unwrap() = language;
+}
+
 #[tauri::command]
 pub async fn start_audio_capture(app: AppHandle, model: String, language: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || start_audio_capture_blocking(app, model, language))

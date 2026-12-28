@@ -8,6 +8,8 @@ mkdir -p out
 # profile-specific questions: questions-<profile>.json if present
 Q_FILE="$EVAL_DIR/questions.json"
 [ -n "$JH_PROFILE" ] && [ -f "$EVAL_DIR/questions-$JH_PROFILE.json" ] && Q_FILE="$EVAL_DIR/questions-$JH_PROFILE.json"
+# Russian answer language: JH_LANG=Russian ./run.sh uses questions-ru.json (Russian questions) if present
+[ "$JH_LANG" = "Russian" ] && [ -f "$EVAL_DIR/questions-ru.json" ] && Q_FILE="$EVAL_DIR/questions-ru.json"
 export JH_QUESTIONS="$Q_FILE"
 node check-kb.mjs
 ( cd ../../src-tauri && \

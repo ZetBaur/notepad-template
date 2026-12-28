@@ -762,7 +762,10 @@ window.addEventListener("DOMContentLoaded", async () => {
     inputEl: sttLanguageInput,
     includeAutoDetect: true,
     initialValue: saved.sttLanguage ? languageNameForCode(saved.sttLanguage) : "English",
-    onChange: () => void persistSettings(),
+    onChange: () => {
+      void persistSettings();
+      refreshLanguageToggle();
+    },
   });
 
   // The LLM prompt can't be told to "respond in Auto-detect" — falls back to
@@ -771,6 +774,24 @@ window.addEventListener("DOMContentLoaded", async () => {
     const name = sttLanguageCombobox.getValue();
     return name === AUTO_DETECT_NAME ? "English" : name;
   }
+
+  // Live EN/RU switch in the compact window (owner 2026-11-27): the interviewer
+  // sometimes changes language mid-call. Sets the same combobox the settings
+  // screen uses, so the answer language follows, and tells Rust right away.
+  const languageToggleButton = document.querySelector<HTMLButtonElement>("#language-toggle-button")!;
+  const languageToggleText = document.querySelector<HTMLElement>("#language-toggle-text")!;
+  function refreshLanguageToggle() {
+    const code = codeForLanguageName(sttLanguageCombobox.getValue()) || "en";
+    languageToggleText.textContent = code === "ru" ? "RU" : code === "en" ? "EN" : code.toUpperCase();
+  }
+  languageToggleButton.addEventListener("click", () => {
+    const next = codeForLanguageName(sttLanguageCombobox.getValue()) === "ru" ? "English" : "Russian";
+    sttLanguageCombobox.setValue(next);
+    refreshLanguageToggle();
+    void invoke("set_stt_language", { language: codeForLanguageName(next) || "en" });
+    void persistSettings();
+  });
+  refreshLanguageToggle();
 
   captureExclusionCheckbox.checked = saved.captureExclusion;
   // Declared before the first check below: the async check can resolve before
@@ -1438,6 +1459,17 @@ window.addEventListener("DOMContentLoaded", async () => {
   // showHideButton/startOverButton wiring above) restores exactly this,
   // including the "See a coding problem on screen?" tip block.
   const hintFeedEmptyHtml = hintFeed.innerHTML;
+  // Owner 2026-11-26: while an answer streamed, the feed jumped to the bottom on every chunk and
+  // the user could not scroll up to the start of the answer. Now the feed follows the text only
+  // while the user is at the bottom; scrolling up un-pins it, scrolling back down pins it again.
+  let feedPinned = true;
+  hintFeed.addEventListener("scroll", () => {
+    feedPinned = hintFeed.scrollHeight - hintFeed.scrollTop - hintFeed.clientHeight < 40;
+  });
+  function followFeed(force = false) {
+    if (force) feedPinned = true;
+    if (feedPinned) hintFeed.scrollTop = hintFeed.scrollHeight;
+  }
 
   // A coding problem submitted by the user, from any of the input sources in
   // docs/PRODUCT-BRIEF.md §5 (pasted text, pasted image, region screenshot).
@@ -1506,6 +1538,8 @@ window.addEventListener("DOMContentLoaded", async () => {
       // end to end (CLAUDE.md "Язык"), this is display only. Ported from
       // interview-app (owner decision 2026-10-01).
       p.textContent = `“${input.text}”`;
+      p.addEventListener("click", () => p.classList.toggle("expanded"));
+      item.classList.add("feed-item-is-heard");
       item.appendChild(p);
       activeHeardEl = p;
       heardEl = p;
@@ -1523,7 +1557,12 @@ window.addEventListener("DOMContentLoaded", async () => {
     item.appendChild(answer);
 
     hintFeed.appendChild(item);
-    hintFeed.scrollTop = hintFeed.scrollHeight;
+    // Owner 2026-11-27: the window keeps only the two latest entries (the one
+    // before the previous one is dropped). Display only: every entry is already
+    // written in full to interviews/ by saveInterviewEntry (variables, not DOM).
+    const entries = hintFeed.querySelectorAll(":scope > .feed-item");
+    for (let i = 0; i < entries.length - 2; i++) entries[i].remove();
+    followFeed(true);
 
     void requestAnswer(input, answer);
     if (heardEl && input.kind === "heard") void shortenHeard(heardEl, input.text);
@@ -1535,7 +1574,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   // PARALLEL to the answer, so the first word is not delayed (measured, see
   // TODO.md). Click on the text toggles short/full. Any failure — the full
   // text simply stays.
-  const SUMMARY_MIN_WORDS = 20;
+  const SUMMARY_MIN_WORDS = 10;
   async function shortenHeard(el: HTMLElement, full: string) {
     if (full.trim().split(/\s+/).length < SUMMARY_MIN_WORDS) return;
     const t0 = performance.now();
@@ -1564,7 +1603,19 @@ window.addEventListener("DOMContentLoaded", async () => {
   let activeAnswerText = "";
   // The prompt ends an answer that has no matching fact in the base with `[[GAP]]`
   // (see llm.rs); hide it, including a half-streamed `[[GA`, and log the gap.
-  const stripGapMarker = (t: string) => t.replace(/\s*\[\[?G?A?P?\]?\]?$/, "");
+  // Also hides a stray opening sentence where the model names the kind of question
+  // ("This is a conceptual question… I'll answer from general ML knowledge"):
+  // owner 2026-11-12, measured 2 of 6 answers on a RAG-vs-fine-tuning question. The
+  // line is dropped once complete; while it is still streaming (no newline yet) the
+  // whole text is held back so it never flashes in the panel.
+  const META_OPENER_RE = /^(?:this is a (?:conceptual|general)|this (?:question|is a question)\b|i['’]?m answering this|i['’]?ll answer (?:this )?from)/i;
+  const META_LEAD_RE = /^(?:this is a (?:conceptual|general)|this (?:question|is a question)\b|i['’]?m answering this|i['’]?ll answer (?:this )?from)[^\n]*\n+/i;
+  const stripGapMarker = (t: string) => {
+    let r = t.replace(/\s*\[\[?G?A?P?\]?\]?$/, "");
+    if (META_LEAD_RE.test(r)) r = r.replace(META_LEAD_RE, "");
+    else if (!r.includes("\n") && META_OPENER_RE.test(r)) r = "";
+    return r;
+  };
   // Same one-at-a-time assumption as activeAnswerEl, for the
   // "translated-question" event (only set for input.kind === "heard").
   // Ported from interview-app (owner decision 2026-10-01).
@@ -1688,7 +1739,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       el.className = "feed-item-filler";
       el.textContent = phrase;
       target.before(el);
-      hintFeed.scrollTop = hintFeed.scrollHeight;
+      followFeed();
       requestAnimationFrame(() => void invoke("nudge_repaint"));
     }, FILLER_DELAY_MS);
   }
@@ -1768,7 +1819,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (activeFirstWordMs === null) activeFirstWordMs = Math.round(performance.now() - activeStartedAt);
     activeAnswerText += event.payload;
     activeAnswerEl.innerHTML = renderAnswerHtml(stripGapMarker(activeAnswerText));
-    hintFeed.scrollTop = hintFeed.scrollHeight;
+    followFeed();
     requestAnimationFrame(() => void invoke("nudge_repaint"));
   });
 
@@ -1970,13 +2021,53 @@ window.addEventListener("DOMContentLoaded", async () => {
   // small talk and bury the hint that matters under noise. Non-questions are
   // still shown, so the user can see the app is hearing correctly and can
   // ask for an answer on anything by clicking it.
+  const QUESTION_HOLD_MS = 1200;
+  let pendingQuestion: { text: string; timer: number; startedAt: number } | null = null;
+  // Owner 2026-12-22: a pause longer than QUESTION_HOLD_MS still splits one question in two
+  // answers. The first part (no "?") is answered, and the continuation used to be answered
+  // without its beginning. Remember the last part flushed by the timer: a piece arriving
+  // within CONTINUATION_MS is glued to it, so the second answer covers the whole question.
+  // Owner 2026-12-22: glue in every case (also after a "?" and also when the next piece is a
+  // question), so the answer sees the whole question. The bot hears only the interviewer, so
+  // after a "?" the owner has not answered yet within a few seconds: short window (4 s);
+  // after a timer flush (no "?") the interviewer is mid-thought: 8 s.
+  const CONTINUATION_MS = 8000;
+  const CONTINUATION_AFTER_QUESTION_MS = 4000;
+  let lastFlushed: { text: string; at: number; windowMs: number } | null = null;
   void listen<{ text: string; isQuestion: boolean }>("transcript", (event) => {
     const { text, isQuestion } = event.payload;
     recentHeard.push({ text, at: Date.now() });
     if (recentHeard.length > 10) recentHeard.shift();
-    if (isQuestion) {
-      addProblemToFeed({ kind: "heard", text });
+    // Owner 2026-11-26 (ADCB call): the interviewer pauses mid-thought, the audio is cut
+    // at the pause (0.7 s) and every question-like piece used to get its own answer — the
+    // bot answered the first half, then the rest. Now a question-like piece is held: a
+    // piece ending with "?" is answered at once, otherwise we wait for QUESTION_HOLD_MS of
+    // silence and glue any continuation (question or not) into one question.
+    const continuation = !pendingQuestion && lastFlushed !== null && Date.now() - lastFlushed.at < lastFlushed.windowMs;
+    if (isQuestion || pendingQuestion || continuation) {
       saveTranscriptLine(text);
+      if (pendingQuestion) {
+        window.clearTimeout(pendingQuestion.timer);
+        pendingQuestion.text = `${pendingQuestion.text} ${text}`.trim();
+      } else {
+        const full = continuation && lastFlushed ? `${lastFlushed.text} ${text}`.trim() : text;
+        if (continuation) console.log(`[hold] continuation glued to previous part: ${full.slice(0, 80)}`);
+        pendingQuestion = { text: full, timer: 0, startedAt: Date.now() };
+      }
+      lastFlushed = null;
+      const held = pendingQuestion;
+      const flush = () => {
+        if (pendingQuestion !== held) return;
+        pendingQuestion = null;
+        console.log(`[hold] flush after ${Date.now() - held.startedAt} ms: ${held.text.slice(0, 80)}`);
+        lastFlushed = { text: held.text, at: Date.now(), windowMs: held.text.trimEnd().endsWith("?") ? CONTINUATION_AFTER_QUESTION_MS : CONTINUATION_MS };
+        addProblemToFeed({ kind: "heard", text: held.text });
+      };
+      if (held.text.trimEnd().endsWith("?") || held.text.length > 600) {
+        flush();
+      } else {
+        held.timer = window.setTimeout(flush, QUESTION_HOLD_MS);
+      }
       return;
     }
     saveTranscriptLine(text);
@@ -1992,7 +2083,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       addProblemToFeed({ kind: "heard", text });
     });
     hintFeed.appendChild(heard);
-    hintFeed.scrollTop = hintFeed.scrollHeight;
+    followFeed();
   });
 
   void listen<string>("transcript-error", (event) => {

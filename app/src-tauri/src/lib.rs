@@ -15,6 +15,7 @@ mod screenshot;
 mod settings;
 mod stt;
 mod summary;
+mod topics;
 #[cfg(target_os = "windows")]
 mod wasapi;
 
@@ -928,6 +929,7 @@ pub fn run() {
             set_capture_exclusion,
             toggle_window_visibility,
             audio::start_audio_capture,
+            audio::set_stt_language,
             audio::stop_audio_capture,
             audio::check_audio_permission,
             permissions::check_screen_recording_permission,
